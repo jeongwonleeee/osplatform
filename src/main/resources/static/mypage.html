@@ -287,339 +287,205 @@
 </div>
 
 <script>
-  let allRecords = [];
-  let selectedRecordId = null;
-  let deleteBtn; // ← 삭제 버튼 전역 변수
+    // ===================== 전역 상태 =====================
+    let allRecords = [];
+    let selectedRecordId = null;
 
-  // type에 따른 라벨
-  function getTypeLabel(type) {
-    if (type === 'scheduling') return 'CPU 스케줄링';
-    if (type === 'paging') return '페이지 교체';
-    if (type === 'compare-scheduling') return 'CPU 스케줄링 비교';
-    if (type === 'compare-paging') return '페이지 교체 비교';
-    return '기타';
-  }
-
-  // 왼쪽 리스트 렌더링
-  function renderRecordList() {
-    const container = document.getElementById('record-list');
-    const empty = document.getElementById('records-empty');
-    container.innerHTML = '';
-
-    if (!allRecords || allRecords.length === 0) {
-      if (empty) empty.style.display = 'block';
-      container.appendChild(empty);
-      return;
-    }
-    if (empty) empty.style.display = 'none';
-
-    const sorted = allRecords.slice().sort((a,b) => (b.id || 0) - (a.id || 0));
-
-    sorted.forEach(rec => {
-      const div = document.createElement('div');
-      div.className = 'record-item' + (rec.id === selectedRecordId ? ' active' : '');
-      div.dataset.id = rec.id;
-
-      const created = new Date(rec.created || 0);
-      const typeLabel = getTypeLabel(rec.type);
-
-      div.innerHTML = `
-        <div class="record-item-title">${rec.title || '(제목 없음)'}</div>
-        <div class="record-item-meta">
-          ${typeLabel} · ${created.toLocaleString()}
-        </div>
-      `;
-
-      div.addEventListener('click', () => {
-        selectRecord(rec.id);
-      });
-
-      container.appendChild(div);
-    });
-  }
-
-  // 상세 패널 렌더링
-  function renderRecordDetail(rec) {
-    const empty = document.getElementById('detail-empty');
-    const detail = document.getElementById('detail-container');
-
-    if (!rec) {
-      if (empty) empty.style.display = 'block';
-      if (detail) {
-        detail.style.display = 'none';
-        detail.innerHTML = '';
-      }
-      if (deleteBtn) deleteBtn.disabled = true;   // ← 선택된 기록 없으면 비활성화
-      return;
+    // ===================== 유틸 / 렌더 함수 =====================
+    function getTypeLabel(type) {
+      if (type === 'sim') return '시뮬레이터';
+      if (type === 'compare') return '비교하기';
+      if (type === 'learn') return '학습하기';
+      return '기타';
     }
 
-    if (empty) empty.style.display = 'none';
-    detail.style.display = 'block';
-    if (deleteBtn) deleteBtn.disabled = false;    // ← 기록 선택되면 활성화
+    function renderRecordList() {
+      const container = document.getElementById('record-list');
+      const empty = document.getElementById('records-empty');
+      container.innerHTML = '';
 
-    const data = rec.data || {};
-    const typeLabel = getTypeLabel(rec.type);
-    const created = new Date(rec.created || 0).toLocaleString();
-
-    let html = `
-      <div class="detail-title">${rec.title || '(제목 없음)'}</div>
-      <div class="detail-meta">
-        <span class="badge">${typeLabel}</span>
-        저장 시각: ${created}
-      </div>
-    `;
-
-    if (rec.type === 'scheduling') {
-      const m = data.metrics || {};
-      const procs = data.processes || [];
-      html += `
-        <div class="metric-grid">
-          <div class="metric-card">
-            <div class="metric-label">평균 대기 시간 (WT)</div>
-            <div class="metric-value">${(m.avgWT ?? m.avgWt ?? '-')}</div>
-          </div>
-          <div class="metric-card">
-            <div class="metric-label">평균 반환 시간 (TAT)</div>
-            <div class="metric-value">${(m.avgTAT ?? '-')}</div>
-          </div>
-          <div class="metric-card">
-            <div class="metric-label">평균 응답 시간 (RT)</div>
-            <div class="metric-value">${(m.avgRT ?? '-')}</div>
-          </div>
-          <div class="metric-card">
-            <div class="metric-label">Throughput</div>
-            <div class="metric-value">${(m.throughput ?? '-')} proc/unit</div>
-          </div>
-        </div>
-
-        <div class="detail-section-title">프로세스별 결과</div>
-        <table class="detail-table">
-          <thead>
-            <tr>
-              <th>PID</th>
-              <th>도착 시간</th>
-              <th>버스트</th>
-              <th>시작</th>
-              <th>완료</th>
-              <th>WT</th>
-              <th>TAT</th>
-              <th>RT</th>
-            </tr>
-          </thead>
-          <tbody>
-      `;
-      procs.forEach(p => {
-        html += `
-          <tr>
-            <td>${p.pid}</td>
-            <td>${p.arrival}</td>
-            <td>${p.burst}</td>
-            <td>${p.start}</td>
-            <td>${p.finish}</td>
-            <td>${p.wait}</td>
-            <td>${p.turnaround}</td>
-            <td>${p.response}</td>
-          </tr>
-        `;
-      });
-      html += `
-          </tbody>
-        </table>
-        <div class="detail-note">
-          시뮬레이터에서 계산된 CPU 스케줄링 결과입니다.
-        </div>
-      `;
-    } else if (rec.type === 'paging') {
-      const refs = data.refs || data.references || [];
-      const faults = data.faults ?? data.totalFaults ?? data.total_faults;
-      const hits = data.hits ?? data.totalHits ?? data.total_hits;
-      const faultRate = data.faultRate ?? data.fault_rate;
-      const hitRate = data.hitRate ?? data.hit_rate;
-      const frames = data.frameCount ?? data.frames;
-
-      html += `
-        <div class="metric-grid">
-          <div class="metric-card">
-            <div class="metric-label">프레임 수</div>
-            <div class="metric-value">${frames ?? '-'}</div>
-          </div>
-          <div class="metric-card">
-            <div class="metric-label">총 Page Fault</div>
-            <div class="metric-value">${faults ?? '-'}</div>
-          </div>
-          <div class="metric-card">
-            <div class="metric-label">총 Hit</div>
-            <div class="metric-value">${hits ?? '-'}</div>
-          </div>
-          <div class="metric-card">
-            <div class="metric-label">Fault / Hit Rate</div>
-            <div class="metric-value">
-              ${(faultRate ?? '-')}% / ${(hitRate ?? '-')}%
-            </div>
-          </div>
-        </div>
-
-        <div class="detail-section-title">참조 문자열</div>
-        <div style="font-size:.86rem;margin-bottom:6px;">
-          ${refs.map(r => r.page ?? r).join(' , ')}
-        </div>
-        <div class="detail-note">
-          같은 참조열을 다른 알고리즘에 적용하여 Page Fault 패턴을 비교할 수 있습니다.
-        </div>
-      `;
-    } else if (rec.type === 'compare-scheduling') {
-      html += `
-        <div class="metric-grid">
-          <div class="metric-card">
-            <div class="metric-label">시나리오</div>
-            <div class="metric-value">${data.scenarioLabel || data.scenario || '-'}</div>
-          </div>
-          <div class="metric-card">
-            <div class="metric-label">알고리즘 1</div>
-            <div class="metric-value">${data.alg1Label || data.alg1 || '-'}</div>
-          </div>
-          <div class="metric-card">
-            <div class="metric-label">알고리즘 2</div>
-            <div class="metric-value">${data.alg2Label || data.alg2 || '-'}</div>
-          </div>
-        </div>
-        <div class="detail-note">
-          Compare 페이지에서 설정한 시나리오와 알고리즘 조합입니다.
-          향후 실제 지표/간트차트 값을 연결하면 더 풍부한 비교가 가능합니다.
-        </div>
-      `;
-    } else if (rec.type === 'compare-paging') {
-      html += `
-        <div class="metric-grid">
-          <div class="metric-card">
-            <div class="metric-label">시나리오</div>
-            <div class="metric-value">${data.scenarioLabel || data.scenario || '-'}</div>
-          </div>
-          <div class="metric-card">
-            <div class="metric-label">프레임 수</div>
-            <div class="metric-value">${data.frames ?? '-'}</div>
-          </div>
-          <div class="metric-card">
-            <div class="metric-label">알고리즘 1</div>
-            <div class="metric-value">${data.alg1Label || data.alg1 || '-'}</div>
-          </div>
-          <div class="metric-card">
-            <div class="metric-label">알고리즘 2</div>
-            <div class="metric-value">${data.alg2Label || data.alg2 || '-'}</div>
-          </div>
-        </div>
-        <div class="detail-note">
-          동일한 프레임 수와 참조 패턴에서 두 페이지 교체 알고리즘의 차이를 비교한 설정입니다.
-        </div>
-      `;
-    } else {
-      html += `
-        <div class="detail-note">
-          이 기록 타입에 대한 상세 뷰가 아직 정의되어 있지 않습니다.
-        </div>
-      `;
-    }
-
-    detail.innerHTML = html;
-  }
-
-  function selectRecord(id) {
-    selectedRecordId = id;
-    const rec = allRecords.find(r => r.id === id);
-    renderRecordList();
-    renderRecordDetail(rec);
-  }
-
-  // 현재 선택된 기록 삭제
-  async function deleteCurrentRecord() {
-    const rec = allRecords.find(r => r.id === selectedRecordId);
-    if (!rec) {
-      alert('삭제할 기록을 먼저 선택해주세요.');
-      return;
-    }
-
-    const ok = confirm('이 기록을 삭제하시겠습니까?\n\n예: 확인 / 아니오: 취소');
-    if (!ok) return;
-
-    try {
-      const res = await fetch(`/api/records/${rec.id}`, {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' }
-      });
-
-      const data = await res.json();
-      if (!data.ok) {
-        alert('삭제 실패: 서버에서 기록을 찾지 못했습니다.');
+      if (!allRecords || allRecords.length === 0) {
+        if (empty) empty.style.display = 'block';
         return;
       }
 
-      // 프론트 배열에서도 제거
-      allRecords = allRecords.filter(r => r.id !== rec.id);
+      if (empty) empty.style.display = 'none';
 
-      if (allRecords.length > 0) {
-        selectedRecordId = allRecords[0].id;
-      } else {
-        selectedRecordId = null;
+      allRecords.forEach(rec => {
+        const div = document.createElement('div');
+        div.className = 'record-item' + (rec.id === selectedRecordId ? ' active' : '');
+
+        const createdLabel = rec.createdAt
+          ? new Date(rec.createdAt).toLocaleString()
+          : '날짜 정보 없음';
+
+        div.innerHTML = `
+          <div class="record-item-title">${getTypeLabel(rec.type)}</div>
+          <div class="record-item-meta">${createdLabel}</div>
+        `;
+        div.addEventListener('click', () => {
+          selectRecord(rec.id);
+        });
+        container.appendChild(div);
+      });
+    }
+
+    function renderRecordDetail(rec) {
+      const empty = document.getElementById('detail-empty');
+      const detail = document.getElementById('detail-container');
+
+      if (!rec) {
+        if (empty) empty.style.display = 'block';
+        detail.style.display = 'none';
+        detail.innerHTML = '';
+        return;
       }
 
-      renderRecordList();
-      renderRecordDetail(allRecords.find(r => r.id === selectedRecordId) || null);
+      if (empty) empty.style.display = 'none';
+      detail.style.display = 'block';
 
-      alert('기록이 삭제되었습니다.');
-    } catch (e) {
-      console.error(e);
-      alert('삭제 중 오류가 발생했습니다.');
+      const createdLabel = rec.createdAt
+        ? new Date(rec.createdAt).toLocaleString()
+        : '날짜 정보 없음';
+
+      detail.innerHTML = `
+        <div class="detail-title">${getTypeLabel(rec.type)}</div>
+        <div class="detail-meta">${createdLabel}</div>
+        <pre class="detail-json">${JSON.stringify(rec, null, 2)}</pre>
+      `;
     }
-  }
 
-  // /api/records 호출
-  async function loadRecords() {
-    try {
-      const res = await fetch('/api/records');
-      if (!res.ok) throw new Error('status ' + res.status);
-      allRecords = await res.json();
+    function selectRecord(id) {
+      selectedRecordId = id;
+      const rec = allRecords.find(r => r.id === id);
+      renderRecordList();
+      renderRecordDetail(rec);
+    }
 
-      allRecords.sort((a,b) => (b.id || 0) - (a.id || 0));
-
-      if (allRecords.length > 0) {
-        selectedRecordId = allRecords[0].id;
-      } else {
-        selectedRecordId = null;
+    // ===================== 기록 삭제 =====================
+    async function deleteRecord() {
+      if (!selectedRecordId) {
+        alert("삭제할 기록을 선택하세요.");
+        return;
       }
 
-      renderRecordList();
-      renderRecordDetail(allRecords.find(r => r.id === selectedRecordId) || null);
-    } catch (e) {
-      console.error(e);
-      alert('기록을 불러오는 중 오류가 발생했습니다.');
+      const ok = confirm("정말 삭제하시겠습니까?");
+      if (!ok) return;
+
+      try {
+        const res = await fetch(`/api/records/delete/${selectedRecordId}`, {
+          method: 'DELETE'
+        });
+
+        if (!res.ok) {
+          console.error('delete failed:', res.status, await res.text());
+          alert("삭제 실패");
+          return;
+        }
+
+        const data = await res.json();
+        if (!data.ok) {
+          alert("삭제 실패");
+          return;
+        }
+
+        allRecords = allRecords.filter(r => r.id !== selectedRecordId);
+        selectedRecordId = null;
+
+        renderRecordList();
+        renderRecordDetail(null);
+
+        alert("삭제 완료!");
+      } catch (e) {
+        console.error(e);
+        alert("삭제 중 오류가 발생했습니다.");
+      }
     }
-  }
 
-  document.addEventListener('DOMContentLoaded', () => {
-    // 버튼 DOM 잡기
-    deleteBtn = document.getElementById('delete-btn');
+    // ===================== 기록 로딩 (로그인 체크 포함) =====================
+    async function loadRecordsAfterLogin() {
+      const userId = localStorage.getItem("userId");
+      const userName = localStorage.getItem("userName");
 
-    // 로그인 여부 확인
-    const user = sessionStorage.getItem('user');
-    if (user && user.trim() !== '') {
-      document.getElementById('userName').innerText = `${user}님의 페이지`;
-    } else {
-      alert('로그인이 필요합니다.');
-      window.location.href = 'login.html';
-      return;
+      console.log("loadRecordsAfterLogin localStorage:", { userId, userName });
+
+      // 🔥 진짜로 userId 없을 때만 로그인 페이지로
+      if (userId === null || userId === undefined || userId === "") {
+        alert("로그인이 필요합니다.(loadRecordsAfterLogin)");
+        window.location.href = "/login.html";
+        return;
+      }
+
+      try {
+        const res = await fetch(`/api/records?userId=${encodeURIComponent(userId)}`);
+
+        if (!res.ok) {
+          console.error('records load failed:', res.status, await res.text());
+          alert("기록을 불러오는 중 오류가 발생했습니다.");
+          return;
+        }
+
+        allRecords = await res.json();
+        console.log("records loaded:", allRecords);
+
+        if (allRecords.length > 0) {
+          selectedRecordId = allRecords[0].id;
+        } else {
+          selectedRecordId = null;
+        }
+
+        renderRecordList();
+        renderRecordDetail(allRecords[0] || null);
+
+      } catch (e) {
+        console.error(e);
+        alert("기록을 불러오는 중 오류가 발생했습니다.");
+      }
     }
 
-    // 버튼 이벤트
-    document.getElementById('go-sim-btn').addEventListener('click', () => {
-      window.location.href = 'sim-scheduling.html';
+    // ===================== DOMContentLoaded =====================
+    document.addEventListener('DOMContentLoaded', () => {
+      const userId = localStorage.getItem("userId");
+      const userName = localStorage.getItem("userName");
+
+
+      // userId 없을 때만 로그인 화면으로
+      if (userId && String(userId).trim() !== '') {
+        const displayName =
+          userName && userName.trim() !== '' ? userName : userId;
+        document.getElementById('userName').innerText = `${displayName}님의 페이지`;
+      } else {
+        alert('로그인이 필요합니다.');
+        window.location.href = '/login.html';   // 앞에 / 붙여주는 게 안전함
+        return;
+      }
+
+      // 상단 제목에 이름 표시
+      const displayName = userName || '사용자';
+      const nameEl = document.getElementById("userName");
+      if (nameEl) {
+        nameEl.innerText = `${displayName}님의 페이지`;
+      }
+
+      // 삭제 버튼 이벤트
+      const deleteBtn = document.getElementById("delete-btn");
+      if (deleteBtn) {
+        deleteBtn.addEventListener("click", deleteRecord);
+      }
+
+      // 시뮬레이터 이동 버튼 이벤트
+      const goSimBtn = document.getElementById("go-sim-btn");
+      if (goSimBtn) {
+        goSimBtn.addEventListener("click", () => {
+        // 실제 시뮬레이터 페이지 경로로 바꿔줘
+        window.location.href = "/sim-scheduling.html";   // 예시
+
+      });
+    }
+
+      // 로그인 체크 통과했으니 기록 로딩
+      loadRecordsAfterLogin();
     });
-    // 기존 refresh-btn 리스너 대신 삭제 버튼에 연결
-    deleteBtn.addEventListener('click', deleteCurrentRecord);
-
-    // 첫 로딩 시 기록 불러오기
-    loadRecords();
-  });
 </script>
-
 </body>
 </html>

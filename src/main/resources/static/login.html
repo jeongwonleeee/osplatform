@@ -1,60 +1,129 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Login - OS Platform</title>
-  <style>
-    body { margin:0; background:#000; color:#fff; font-family:Arial,sans-serif;
-      display:flex; justify-content:center; align-items:center; height:100vh; }
-    .login-box {
-      background:#111; padding:40px; border-radius:10px; text-align:center; width:300px;
-      box-shadow:0 0 15px rgba(0,0,0,.5);
-    }
-    h2 { margin-bottom:20px; color:#00bfff; }
-    input[type="text"], input[type="password"] {
-      width:90%; padding:10px; margin:10px 0; border:none; border-radius:5px; background:#222; color:#fff;
-    }
-    .btn {
-      width:95%; padding:10px; background:#0078ff; border:none; border-radius:5px;
-      color:#fff; font-weight:bold; cursor:pointer; margin-top:10px;
-    }
-    .btn:hover { background:#005ec9; }
-    .options a {
-      display:block; color:#00bfff; text-decoration:none; margin-top:10px; font-size:0.9em;
-    }
-    .options a:hover { text-decoration:underline; }
-  </style>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Login - OS Platform</title>
+    <style>
+        body { margin:0; background:#000; color:#fff; font-family:Arial,sans-serif;
+          display:flex; justify-content:center; align-items:center; height:100vh; }
+        .login-box {
+          background:#111; padding:40px; border-radius:10px; text-align:center; width:300px;
+          box-shadow:0 0 15px rgba(0,0,0,.5);
+        }
+        h2 { margin-bottom:20px; color:#00bfff; }
+        input[type="text"], input[type="password"] {
+          width:90%; padding:10px; margin:10px 0; border:none; border-radius:5px; background:#222; color:#fff;
+        }
+        .btn {
+          width:95%; padding:10px; background:#0078ff; border:none; border-radius:5px;
+          color:#fff; font-weight:bold; cursor:pointer; margin-top:10px;
+        }
+        .btn:hover { background:#005ec9; }
+        .options a {
+          display:block; color:#00bfff; text-decoration:none; margin-top:10px; font-size:0.9em;
+        }
+        .options a:hover { text-decoration:underline; }
+    </style>
 </head>
 <body>
-  <div class="login-box">
+<div class="login-box">
     <h2>Login</h2>
-    <form onsubmit="login(event)">
-      <input type="text" id="userId" placeholder="ID" required />
-      <input type="password" id="userPw" placeholder="Password" required />
-      <button class="btn" type="submit">Login</button>
+
+    <!-- 핵심: id="loginForm" 추가 -->
+    <form id="loginForm">
+        <!-- input id 실제 JS 기준으로 맞춤 -->
+        <input type="text" id="loginId" placeholder="ID" required />
+        <input type="password" id="password" placeholder="Password" required />
+        <button class="btn" type="submit">Login</button>
     </form>
+
     <div class="options">
-      <a href="#">회원가입</a>
-      <a href="#">비밀번호 찾기</a>
-      <a href="#">Google로 로그인</a>
+        <a href="#">회원가입</a>
+        <a href="#">비밀번호 찾기</a>
+        <a href="#">Google로 로그인</a>
     </div>
-  </div>
+</div>
 
-  <script>
-    function login(e){
-      e.preventDefault();
-      const id = document.getElementById('userId').value.trim();
-      const pw = document.getElementById('userPw').value.trim();
-
-      if(id === '1111' && pw === '2222'){
-        sessionStorage.setItem('user', id);
-        alert('로그인 성공! 메인으로 이동합니다.');
-        window.location.href = 'index.html';
-      } else {
-        alert('아이디 또는 비밀번호가 올바르지 않습니다.');
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const form = document.querySelector('form');
+      if (!form) {
+        console.error('form 태그가 없습니다.');
+        return;
       }
-    }
-  </script>
+
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+
+        const loginId = document.getElementById('loginId').value.trim();
+        const password = document.getElementById('password').value.trim();
+
+        if (!loginId || !password) {
+          alert('아이디와 비밀번호를 입력해주세요.');
+          return;
+        }
+
+        try {
+          const res = await fetch('/api/auth/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ loginId, password })
+          });
+
+          const data = await res.json().catch(() => null);
+          console.log("login response raw:", data);
+
+          if (!res.ok || !data || data.ok === false) {
+            alert((data && data.message) || '아이디 또는 비밀번호가 올바르지 않습니다.');
+            return;
+          }
+
+          // 🔥 응답 형태가 어떻게 오든 최대한 맞춰서 꺼내기
+          const userObj = data.user || data;  // data.user가 있으면 그걸, 없으면 data 자체를 사용
+
+          const userId =
+            userObj.userId ??   // { userId: 1, ... }
+            userObj.id ??       // { id: 1, ... }
+            userObj.loginId ??  // { loginId: "jw123", ... }
+            loginId;            // 그래도 없으면 지금 입력한 아이디로 사용
+
+          const userName =
+            userObj.name ??
+            userObj.username ??
+            userObj.loginId ??
+            loginId;
+
+          const loginIdFromServer =
+            userObj.loginId ?? loginId;
+
+          console.log('parsed user info:', {
+            userId,
+            userName,
+            loginIdFromServer
+          });
+
+          if (!userId) {
+            alert('서버에서 userId 정보를 받지 못했습니다.');
+            return;
+          }
+
+          // ✅ localStorage 저장
+          localStorage.setItem('userId', String(userId));
+          localStorage.setItem('loginId', String(loginIdFromServer));
+          localStorage.setItem('userName', String(userName));
+
+          alert(`${userName}님, 로그인 성공!`);
+
+          // ✅ 마이페이지로 이동
+          window.location.href = '/mypage.html';
+
+        } catch (e) {
+          console.error(e);
+          alert('서버 오류가 발생했습니다.');
+        }
+      });
+    });
+</script>
 </body>
 </html>
