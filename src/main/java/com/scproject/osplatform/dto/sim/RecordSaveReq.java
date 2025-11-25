@@ -1,13 +1,25 @@
 package com.scproject.osplatform.dto.sim;
 
+import java.util.Map;
+
+/**
+ * 시뮬레이터 / 비교하기 페이지에서 기록 저장할 때
+ * POST /api/records/save 로 보내는 JSON을 받기 위한 DTO
+ *
+ * 예시 요청 JSON:
+ * {
+ *   "userId": 3,
+ *   "type": "sim",           // sim / compare / learn
+ *   "title": "CPU Scheduling (FCFS)",
+ *   "payload": { ... }       // 시뮬 or compare 결과 전체
+ * }
+ */
 public class RecordSaveReq {
 
-    private Long userId;       // 어떤 사용자의 기록인지
-    private String type;       // sim / compare / learn
-    private String alg1;
-    private String alg2;
-    private String input;      // 시뮬레이터 입력값
-    private String resultJson; // 결과 JSON 문자열
+    private Long userId;                 // 어떤 사용자의 기록인지
+    private String type;                 // sim / compare / learn
+    private String title;                // 기록 제목 (엔티티에는 없지만 받아둠)
+    private Map<String, Object> payload; // 결과 전체를 담은 객체
 
     public RecordSaveReq() {
     }
@@ -28,35 +40,19 @@ public class RecordSaveReq {
         this.type = type;
     }
 
-    public String getAlg1() {
-        return alg1;
+    public String getTitle() {
+        return title;
     }
 
-    public void setAlg1(String alg1) {
-        this.alg1 = alg1;
+    public void setTitle(String title) {
+        this.title = title;
     }
 
-    public String getAlg2() {
-        return alg2;
+    public Map<String, Object> getPayload() {
+        return payload;
     }
 
-    public void setAlg2(String alg2) {
-        this.alg2 = alg2;
-    }
-
-    public String getInput() {
-        return input;
-    }
-
-    public void setInput(String input) {
-        this.input = input;
-    }
-
-    public String getResultJson() {
-        return resultJson;
-    }
-
-    public void setResultJson(String resultJson) {
-        this.resultJson = resultJson;
+    public void setPayload(Map<String, Object> payload) {
+        this.payload = payload;
     }
 }

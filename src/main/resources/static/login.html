@@ -39,7 +39,7 @@
     </form>
 
     <div class="options">
-        <a href="#">회원가입</a>
+        <a href="/signup.html">회원가입</a>
         <a href="#">비밀번호 찾기</a>
         <a href="#">Google로 로그인</a>
     </div>
@@ -115,8 +115,8 @@
 
           alert(`${userName}님, 로그인 성공!`);
 
-          // ✅ 마이페이지로 이동
-          window.location.href = '/mypage.html';
+          // 메인(인덱스) 페이지로 이동
+          window.location.href = '/index.html';
 
         } catch (e) {
           console.error(e);

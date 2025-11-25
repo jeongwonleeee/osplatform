@@ -1,6 +1,7 @@
 package com.scproject.osplatform.controller;
 
 import com.scproject.osplatform.dto.sim.SignupReq;
+import com.scproject.osplatform.dto.sim.LoginReq;
 import com.scproject.osplatform.entity.User;
 import com.scproject.osplatform.repository.UserRepository;
 import org.springframework.http.HttpStatus;
@@ -81,24 +82,24 @@ public class AuthController {
      * body: { "loginId": "...", "password": "..." }
      */
     @PostMapping("/login")
-    public ResponseEntity<?> login(@RequestBody Map<String, String> req) {
-        String loginId = req.get("loginId");
-        String password = req.get("password");
+    public ResponseEntity<?> login(@RequestBody LoginReq req) {
+        // 🔥 1) 여기 대소문자 고침: getLoginId()
+        String loginId = req.getLoginId();
+        String password = req.getPassword();
 
-        if (loginId == null || password == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "아이디와 비밀번호를 입력해주세요.");
-        }
-
+        // 🔥 2) findByLoginId가 Optional<User> 리턴한다고 가정하고 처리
         User user = userRepository.findByLoginId(loginId)
-                .orElseThrow(() ->
-                        new ResponseStatusException(HttpStatus.UNAUTHORIZED, "아이디 또는 비밀번호가 올바르지 않습니다.")
-                );
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.UNAUTHORIZED,
+                        "아이디 또는 비밀번호가 올바르지 않습니다."
+                ));
 
+        // 3) 비밀번호 비교
         if (!user.getPassword().equals(password)) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "아이디 또는 비밀번호가 올바르지 않습니다.");
         }
 
-        // 로그인 성공 → 프론트에서 userId, loginId, name 사용 가능
+        // 4) 로그인 성공 응답
         return ResponseEntity.ok(Map.of(
                 "ok", true,
                 "userId", user.getId(),
